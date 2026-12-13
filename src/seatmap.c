@@ -104,8 +104,10 @@ int draw_seat_map(int left, int rear_top, const char *booking_file)
 	fp = fopen(booking_file, "rb");
 	if (fp != NULL) {
 		while (fread(&p, sizeof p, 1, fp) == 1) {
-			if (seat_is_valid(p.side[0], p.seat)) {
-				draw_seat(p.side[0], p.seat, left, rear_top, RED);
+			char side = (char)toupper((unsigned char)p.side[0]);   /* saved as a/b */
+
+			if (seat_is_valid(side, p.seat)) {
+				draw_seat(side, p.seat, left, rear_top, RED);
 				booked++;
 			}
 		}

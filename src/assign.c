@@ -11,7 +11,7 @@
 #include "ui.h"
 
 #define LIST_FIRST_ROW 5
-#define ROWS_PER_PAGE  15
+#define ROWS_PER_PAGE  18
 
 static void list_page_header(const char *title)
 {
@@ -35,7 +35,7 @@ static int list_staff(const char *profession, const char *title)
 		if (strcmp(s.profession, profession) != 0)
 			continue;
 		if (shown > 0 && shown % ROWS_PER_PAGE == 0) {
-			message_wait(3, 21, "Press any key for more...");
+			wait_for_more();
 			list_page_header(title);
 		}
 		staff_print_row(LIST_FIRST_ROW + shown % ROWS_PER_PAGE, &s);
@@ -54,18 +54,19 @@ static int pick_staff(const char *profession, const char *role, const char *titl
 	for (;;) {
 		if (list_staff(profession, title) == 0) {
 			sprintf(message, "No %s has been added to the staff record.", role);
-			message_wait(3, 22, message);
+			message_wait(3, 24, message);
 			return 0;
 		}
 
-		id = read_number(3, 22, "Enter ID to assign (0 to cancel) : ");
+		id = read_number(3, 24, "Enter ID to assign (0 to cancel) : ");
 		if (id == 0)
 			return 0;
 		if (staff_find(id, out) && strcmp(out->profession, profession) == 0)
 			return 1;
 
 		sprintf(message, "Sorry! no %s with this ID was found.", role);
-		message_wait(3, 23, message);
+		text_at(3, 26, message);
+		wait_status("Press any key to try again.");
 	}
 }
 
@@ -76,11 +77,11 @@ static void assign_staff(void)
 	char staff_file[TRIP_FILENAME_SIZE], vehicle_file[TRIP_FILENAME_SIZE], vehicle_no[21];
 	FILE *fp;
 
-	trip_prompt(&t);
+	if (!trip_prompt(&t))
+		return;
 	if (trip_is_past(&t)) {
 		layout_main();
-		outtextxy(CX - 175, CY + 30, "Sorry! you can not assign staff to a past date.");
-		getch();
+		message_wait(17, 16, "Sorry! you can not assign staff to a past date.");
 		return;
 	}
 
@@ -95,13 +96,14 @@ static void assign_staff(void)
 		return;
 	}
 
-	if (!pick_staff("DRIVER", "driver", "Driver's detail :", &driver))
+	if (!pick_staff("driver", "driver", "Driver's detail :", &driver))
 		return;
-	if (!pick_staff("CONDUCTOR", "conductor", "Conductor's detail :", &conductor))
+	if (!pick_staff("conductor", "conductor", "Conductor's detail :", &conductor))
 		return;
 
 	layout_main();
 	read_word(24, 16, "Enter the vehicle number : ", vehicle_no, sizeof vehicle_no);
+	to_lower(vehicle_no);
 
 	fp = fopen(staff_file, "wb");
 	if (fp == NULL) {
@@ -125,11 +127,11 @@ static void print_staff_card(int col, const char *role, const struct staff *s)
 {
 	gotoxy(col, 13); printf("%s", role);
 	gotoxy(col, 15); printf("ID           : %d", s->id);
-	gotoxy(col, 16); printf("Name         : %s %s", s->fname, s->lname);
+	gotoxy(col, 16); printf("Name         : %s %s", title_case(s->fname), title_case(s->lname));
 	gotoxy(col, 17); printf("Age          : %d", s->age);
-	gotoxy(col, 18); printf("Profession   : %s", s->profession);
-	gotoxy(col, 19); printf("Blood group  : %s", s->bloodgroup);
-	gotoxy(col, 20); printf("Address      : %s", s->address);
+	gotoxy(col, 18); printf("Profession   : %s", title_case(s->profession));
+	gotoxy(col, 19); printf("Blood group  : %s", upper_case(s->bloodgroup));
+	gotoxy(col, 20); printf("Address      : %s", title_case(s->address));
 	gotoxy(col, 21); printf("Phone number : %s", s->phno);
 }
 
@@ -138,11 +140,12 @@ static void view_assigned_staff(void)
 	struct trip t;
 	struct staff s;
 	char staff_file[TRIP_FILENAME_SIZE], vehicle_file[TRIP_FILENAME_SIZE];
-	char vehicle_no[21], description[40];
+	char vehicle_no[21], description[TRIP_DESCRIPTION_SIZE];
 	FILE *fp;
 	int count = 0;
 
-	trip_prompt(&t);
+	if (!trip_prompt(&t))
+		return;
 	trip_filename(&t, TRIP_STAFF, staff_file);
 	trip_filename(&t, TRIP_VEHICLE, vehicle_file);
 
@@ -167,8 +170,8 @@ static void view_assigned_staff(void)
 
 	trip_describe(&t, description);
 	gotoxy(6, 23); printf("Trip         : %s", description);
-	gotoxy(6, 24); printf("Vehicle no   : %s", vehicle_no);
-	getch();
+	gotoxy(6, 24); printf("Vehicle no   : %s", upper_case(vehicle_no));
+	press_any_key();
 }
 
 void assign_menu(void)

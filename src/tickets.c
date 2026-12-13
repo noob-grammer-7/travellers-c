@@ -1,78 +1,145 @@
 /*
- * tickets.c - ticket prices per location, kept in TICKET_FILE.
+ * tickets.c - destinations and their ticket prices.
+ * Prices are kept in TICKET_FILE, keyed by the destination name (lowercase).
  */
 #include "tickets.h"
+#include "destinations.h"
 #include "ui.h"
 
-#define FIRST_ROW     16
-#define ROWS_PER_PAGE 8
+#define FIRST_ROW     5
+#define ROWS_PER_PAGE 20
 
-static void price_page_header(void)
+/* returns the ticket price of a destination, or -1 if none is set */
+static int find_price(const char *name)
 {
-	layout_main();
-	gotoxy(22, FIRST_ROW - 1);
-	printf("%-6s%-24s%s", "S.N.", "Destination", "Price");
-}
-
-void show_ticket_prices(void)
-{
-	FILE *fp = fopen(TICKET_FILE, "rb");
 	struct ticket t;
-	int shown = 0;
+	FILE *fp = fopen(TICKET_FILE, "rb");
+	int price = -1;
 
-	price_page_header();
-	if (fp == NULL) {
-		message_wait(27, FIRST_ROW + 2, "No ticket price has been added.");
-		return;
-	}
-
-	while (fread(&t, sizeof t, 1, fp) == 1) {
-		if (shown > 0 && shown % ROWS_PER_PAGE == 0) {
-			getch();
-			price_page_header();
-		}
-		gotoxy(22, FIRST_ROW + shown % ROWS_PER_PAGE);
-		printf("%-6d%-24sRs.%d", shown + 1, t.location, t.price);
-		shown++;
-	}
+	if (fp == NULL)
+		return -1;
+	while (price < 0 && fread(&t, sizeof t, 1, fp) == 1)
+		if (strcmp(t.location, name) == 0)
+			price = t.price;
 	fclose(fp);
-	getch();
+	return price;
 }
 
-/* adds a location, or updates its price if it is already listed */
-void set_ticket_price(void)
+/* sets a destination's price, replacing any earlier one */
+static int save_price(const char *name, int price)
 {
 	struct ticket entry, existing;
 	FILE *fp;
 	int found = 0;
 
-	layout_main();
 	memset(&entry, 0, sizeof entry);
-	read_word(32, 17, "Location : ", entry.location, sizeof entry.location);
-	strupr(entry.location);
-	entry.price = read_number(32, 18, "Price    : ");
-
-	if (entry.location[0] == '\0' || entry.price < 0) {
-		message_wait(32, 21, "Invalid detail.");
-		return;
-	}
+	strncpy(entry.location, name, sizeof entry.location - 1);
+	entry.price = price;
 
 	fp = fopen(TICKET_FILE, "r+b");
 	if (fp != NULL) {
 		while (!found && fread(&existing, sizeof existing, 1, fp) == 1)
 			found = strcmp(existing.location, entry.location) == 0;
-		if (found)
-			fseek(fp, -(long)sizeof existing, SEEK_CUR);
-		else
-			fseek(fp, 0L, SEEK_END);
+		fseek(fp, found ? -(long)sizeof existing : 0L, found ? SEEK_CUR : SEEK_END);
 	} else
 		fp = fopen(TICKET_FILE, "wb");
 
-	if (fp == NULL) {
-		message_wait(32, 21, "Unable to save the detail.");
-		return;
-	}
+	if (fp == NULL)
+		return 0;
 	fwrite(&entry, sizeof entry, 1, fp);
 	fclose(fp);
-	message_wait(32, 21, found ? "Price updated." : "Detail added.");
+	return 1;
+}
+
+static void list_page_header(void)
+{
+	layout_plain();
+	text_at(30, 2, "Destinations and prices");
+	gotoxy(20, FIRST_ROW - 1);
+	printf("%-6s%-24s%s", "S.N.", "Destination", "Price");
+}
+
+void show_destinations(void)
+{
+	const struct destination_record *d;
+	int k, price, total = destination_count();
+
+	if (total == 0) {
+		layout_main();
+		message_wait(14, 16, "No destinations yet. Add one from the main menu [8].");
+		return;
+	}
+
+	list_page_header();
+	for (k = 0; k < total; k++) {
+		if (k > 0 && k % ROWS_PER_PAGE == 0) {
+			wait_for_more();
+			list_page_header();
+		}
+		d = destination_at(k);
+		price = find_price(d->name);
+		gotoxy(20, FIRST_ROW + k % ROWS_PER_PAGE);
+		if (price >= 0)
+			printf("%-6d%-24sRs.%d", k + 1, title_case(d->name), price);
+		else
+			printf("%-6d%-24s%s", k + 1, title_case(d->name), "not set");
+	}
+	press_any_key();
+}
+
+/* asks for a price and saves it */
+static void ask_price(const char *name, int row)
+{
+	int price = read_number(22, row, "Ticket price (Rs.) : ");
+
+	if (price < 0)
+		message_wait(22, row + 2, "Invalid price. Price not saved.");
+	else if (!save_price(name, price))
+		message_wait(22, row + 2, "Unable to save the price.");
+	else
+		message_wait(22, row + 2, "Price saved.");
+}
+
+/*
+ * Adds a new destination with its price. If the destination is already
+ * listed, shows its price and asks whether to change it.
+ */
+void add_destination(void)
+{
+	const struct destination_record *d;
+	char name[DEST_NAME_SIZE];
+	int price;
+
+	layout_main();
+	read_text(22, 14, "Destination name   : ", name, sizeof name);
+	if (name[0] == '\0') {
+		message_wait(22, 16, "No name entered.");
+		return;
+	}
+
+	d = destination_by_name(name);
+	if (d != NULL) {
+		gotoxy(22, 16);
+		printf("%s is already listed.", title_case(d->name));
+		price = find_price(d->name);
+		gotoxy(22, 17);
+		if (price >= 0)
+			printf("Current price      : Rs.%d", price);
+		else
+			printf("Current price      : not set");
+
+		if (ask_yes_no(22, 19, "Do you want to update the price [y/n] ? "))
+			ask_price(d->name, 21);
+		else
+			press_any_key();
+		return;
+	}
+
+	if (destination_add(name, &d) < 0) {
+		message_wait(22, 16, "Cannot add more destinations.");
+		return;
+	}
+	gotoxy(22, 16);
+	printf("New destination added: %s", title_case(d->name));
+	ask_price(d->name, 18);
 }

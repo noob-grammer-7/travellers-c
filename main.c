@@ -20,8 +20,8 @@ static void draw_main_menu(void)
 	outtextxy(CX - 250, 310, "Cancel Ticket            [5]");
 
 	outtextxy(CX + 50, 190, "Seat availability         [6]");
-	outtextxy(CX + 50, 220, "Ticket detail             [7]");
-	outtextxy(CX + 50, 250, "Add ticket detail         [8]");
+	outtextxy(CX + 50, 220, "Destinations & prices     [7]");
+	outtextxy(CX + 50, 250, "Add destination / price   [8]");
 	outtextxy(CX + 50, 280, "Change password           [9]");
 	outtextxy(CX + 50, 310, "Quit                      [q]");
 
@@ -36,8 +36,8 @@ int main(void)
 
 	initgraph(&gd, &gm, "C:\\TURBOC3\\BGI");
 
+	read_today();
 	login();
-	ask_today();
 
 	for (;;) {
 		draw_main_menu();
@@ -49,8 +49,8 @@ int main(void)
 		case '4': book_ticket();        break;
 		case '5': cancel_ticket();      break;
 		case '6': show_availability();  break;
-		case '7': show_ticket_prices(); break;
-		case '8': set_ticket_price();   break;
+		case '7': show_destinations();  break;
+		case '8': add_destination();    break;
 		case '9': change_password();    break;
 		case 'q':
 			closegraph();

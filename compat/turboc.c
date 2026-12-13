@@ -20,6 +20,20 @@
 
 #define SCREEN_W  640
 #define SCREEN_H  480
+
+/*
+ * Part of the screen shown in the window, and how much it is enlarged.
+ * The whole 640x480 screen is shown, enlarged by SCALE (7/4 gives
+ * 1120x840); the width is then stretched by WIDEN, so 9/8 makes the
+ * window 1260x840. Use WIDEN 1/1 to keep the 4:3 shape.
+ */
+#define VISIBLE_H SCREEN_H
+#define SCALE_NUM 7
+#define SCALE_DEN 4
+#define WIDEN_NUM 9
+#define WIDEN_DEN 8
+#define WINDOW_W  (SCREEN_W * SCALE_NUM * WIDEN_NUM / (SCALE_DEN * WIDEN_DEN))
+#define WINDOW_H  (VISIBLE_H * SCALE_NUM / SCALE_DEN)
 #define CELL_W    8
 #define CELL_H    16
 #define TEXT_COLS (SCREEN_W / CELL_W)
@@ -92,7 +106,9 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		PAINTSTRUCT ps;
 		HDC hdc = BeginPaint(hwnd, &ps);
 		EnterCriticalSection(&lock);
-		BitBlt(hdc, 0, 0, SCREEN_W, SCREEN_H, memdc, 0, 0, SRCCOPY);
+		SetStretchBltMode(hdc, HALFTONE);
+		SetBrushOrgEx(hdc, 0, 0, NULL);
+		StretchBlt(hdc, 0, 0, WINDOW_W, WINDOW_H, memdc, 0, 0, SCREEN_W, VISIBLE_H, SRCCOPY);
 		LeaveCriticalSection(&lock);
 		EndPaint(hwnd, &ps);
 		return 0;
@@ -121,7 +137,7 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 static DWORD WINAPI gui_thread(LPVOID unused)
 {
 	WNDCLASSA wc;
-	RECT r = { 0, 0, SCREEN_W, SCREEN_H };
+	RECT r = { 0, 0, WINDOW_W, WINDOW_H };
 	DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
 	MSG msg;
 	(void)unused;

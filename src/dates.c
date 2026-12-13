@@ -1,6 +1,8 @@
 /*
- * dates.c - date validation and the start-up "today's date" form.
+ * dates.c - date validation and today's date, read from the system clock.
  */
+#include <time.h>
+
 #include "dates.h"
 #include "ui.h"
 
@@ -43,23 +45,13 @@ void date_show_error(const struct travel_date *d)
 		show_error("Mistake in entering date");
 }
 
-void ask_today(void)
+/* sets today from the computer's date; years are kept as two digits */
+void read_today(void)
 {
-	for (;;) {
-		layout_main();
-		draw_error_box();
+	time_t now = time(NULL);
+	struct tm *local = localtime(&now);
 
-		outtextxy(CX - 87, CY, "Enter today's details :");
-		outtextxy(CX - 15, CY + 25, "Year");
-		outtextxy(CX - 18, CY + 57, "Month");
-		outtextxy(CX - 16, CY + 91, "Date");
-
-		today.yy = read_number(40, 16, "");
-		today.mm = read_number(40, 18, "");
-		today.dd = read_number(40, 20, "");
-
-		if (date_is_valid(&today))
-			return;
-		date_show_error(&today);
-	}
+	today.yy = (local->tm_year + 1900) % 100;
+	today.mm = local->tm_mon + 1;
+	today.dd = local->tm_mday;
 }

@@ -4,7 +4,7 @@
 #include "staff.h"
 #include "ui.h"
 
-#define ROWS_PER_PAGE 20
+#define ROWS_PER_PAGE 24
 
 /* finds the staff member with this ID; returns 1 if found */
 int staff_find(int id, struct staff *out)
@@ -31,7 +31,8 @@ void staff_print_row(int row, const struct staff *s)
 {
 	gotoxy(3, row);
 	printf("%-5d %-10s %-10s %-6d %-13s %-10s %-5s %s",
-		   s->id, s->fname, s->lname, s->age, s->profession, s->address, s->bloodgroup, s->phno);
+		   s->id, title_case(s->fname), title_case(s->lname), s->age, title_case(s->profession),
+		   title_case(s->address), upper_case(s->bloodgroup), s->phno);
 }
 
 /* reads every field except the ID, starting at the given row; returns 0 if the age is invalid */
@@ -44,11 +45,13 @@ static int read_staff_form(struct staff *s, int row)
 	read_word(26, row + 4, "Phone number : ", s->phno, sizeof s->phno);
 	read_word(26, row + 5, "Address      : ", s->address, sizeof s->address);
 
-	strupr(s->fname);
-	strupr(s->lname);
-	strupr(s->profession);
-	strupr(s->bloodgroup);
-	strupr(s->address);
+	/* saved in lowercase; staff_print_row() formats them for the screen */
+	to_lower(s->fname);
+	to_lower(s->lname);
+	to_lower(s->profession);
+	to_lower(s->bloodgroup);
+	to_lower(s->phno);
+	to_lower(s->address);
 
 	return s->age > 0 && s->age < 120;
 }
@@ -80,6 +83,7 @@ static void add_staff(void)
 			text_at(26, 22, "Details added.");
 		}
 	} while (ask_yes_no(26, 24, "Add another detail [y|n] ? "));
+	press_any_key();
 }
 
 static void view_staff(void)
@@ -97,7 +101,7 @@ static void view_staff(void)
 		{
 			if (shown > 0 && shown % ROWS_PER_PAGE == 0)
 			{
-				getch();
+				wait_for_more();
 				blank_screen();
 				staff_print_header(2);
 			}
@@ -109,7 +113,7 @@ static void view_staff(void)
 
 	if (shown == 0)
 		text_at(18, 13, "Details of employees have not been added yet.");
-	getch();
+	press_any_key();
 }
 
 /* replaces a record in place, so the order of the file is kept */

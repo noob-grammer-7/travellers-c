@@ -9,12 +9,12 @@ struct travel_date {
 	int yy, mm, dd;
 };
 
-/* today's date, entered once at start-up */
+/* today's date, read from the system clock at start-up */
 extern struct travel_date today;
 
 int  date_is_valid(const struct travel_date *d);
 int  date_compare(const struct travel_date *a, const struct travel_date *b);
 void date_show_error(const struct travel_date *d);
-void ask_today(void);
+void read_today(void);
 
 #endif

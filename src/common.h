@@ -4,19 +4,29 @@
 #ifndef TRAVELLERS_COMMON_H
 #define TRAVELLERS_COMMON_H
 
-/* screen frame used by all layouts */
+/*
+ * Screen frame used by all layouts (640x480). The layouts are drawn
+ * around (CX, CY); the strip below STATUS_TOP is the status bar, where
+ * "Press any key to continue." and similar prompts appear.
+ */
 #define SCREEN_RIGHT  639
-#define SCREEN_BOTTOM 400
-#define CX (SCREEN_RIGHT / 2)
-#define CY (SCREEN_BOTTOM / 2)
+#define SCREEN_BOTTOM 479
+#define CX            319
+#define CY            200
+#define STATUS_TOP    440
+#define STATUS_ROW    29   /* text row inside the status bar */
 
-/* data files (stored in the program's working folder) */
-#define STAFF_FILE       "staff.det"
-#define STAFF_TEMP_FILE  "staff_dup"
-#define TICKET_FILE      "ticket"
-#define CANCEL_TEMP_FILE "cancel.txt"
-#define PASSWORD_FILE    "pw.dt"
-#define DEFAULT_PASSWORD "pass"
+/*
+ * Data files, stored in the program's working folder.
+ * Binary record files end in .dat (or .tmp while being rewritten),
+ * plain text files end in .txt.
+ */
+#define STAFF_FILE       "staff.dat"
+#define STAFF_TEMP_FILE  "staff.tmp"
+#define TICKET_FILE      "prices.dat"
+#define CANCEL_TEMP_FILE "cancel.tmp"
+#define PASSWORD_FILE    "password.dat"
+#define DESTINATION_FILE "destinations.txt"
 
 /* bus layout: side A has seats 1-19, side B has seats 1-21 */
 #define SIDE_A_SEATS 19
@@ -37,9 +47,25 @@ struct staff {
 	char fname[20], lname[20], bloodgroup[4], address[40], phno[15], profession[10];
 };
 
+/* the login password, stored scrambled (see password.c) */
+#define CREDENTIAL_SIZE 40
+
+struct credential {
+	char password[CREDENTIAL_SIZE];
+};
+
 struct ticket {
-	char location[20];
+	char location[20];   /* destination name, lowercase */
 	int price;
+};
+
+/* code: two digits, 01-99, given in the order destinations are added */
+#define DEST_CODE_SIZE 3
+#define DEST_NAME_SIZE 20
+
+struct destination_record {
+	char code[DEST_CODE_SIZE];
+	char name[DEST_NAME_SIZE];
 };
 
 #endif

@@ -1,13 +1,20 @@
 /*
  * booking.c - booking, cancelling and listing passenger tickets.
- * Each trip's bookings are kept in its TRIP_PASSENGER file.
+ * Each trip's bookings are kept in its TRIP_PASSENGER file, with every
+ * string in lowercase (the side is saved as "a" or "b").
  */
 #include "booking.h"
 #include "seatmap.h"
 #include "trip.h"
 #include "ui.h"
 
-#define ROWS_PER_PAGE 20
+#define ROWS_PER_PAGE 22
+
+/* side is 'A' or 'B'; compares it with a saved "a"/"b" */
+static int same_side(const struct passenger *p, char side)
+{
+	return toupper((unsigned char)p->side[0]) == side;
+}
 
 static int seat_is_booked(const char *file, int seat, char side)
 {
@@ -18,7 +25,7 @@ static int seat_is_booked(const char *file, int seat, char side)
 	if (fp == NULL)
 		return 0;
 	while (!booked && fread(&p, sizeof p, 1, fp) == 1)
-		booked = p.seat == seat && p.side[0] == side;
+		booked = p.seat == seat && same_side(&p, side);
 	fclose(fp);
 	return booked;
 }
@@ -40,7 +47,7 @@ static int remove_booking(const char *file, int seat, char side)
 	}
 
 	while (fread(&p, sizeof p, 1, in) == 1) {
-		if (!found && p.seat == seat && p.side[0] == side)
+		if (!found && p.seat == seat && same_side(&p, side))
 			found = 1;
 		else
 			fwrite(&p, sizeof p, 1, out);
@@ -68,11 +75,12 @@ void view_passengers(void)
 {
 	struct trip t;
 	struct passenger p;
-	char file[TRIP_FILENAME_SIZE], description[40];
+	char file[TRIP_FILENAME_SIZE], description[TRIP_DESCRIPTION_SIZE];
 	FILE *fp;
 	int shown = 0;
 
-	trip_prompt(&t);
+	if (!trip_prompt(&t))
+		return;
 	trip_filename(&t, TRIP_PASSENGER, file);
 	trip_describe(&t, description);
 
@@ -86,22 +94,23 @@ void view_passengers(void)
 	passenger_page_header(description);
 	while (fread(&p, sizeof p, 1, fp) == 1) {
 		if (shown > 0 && shown % ROWS_PER_PAGE == 0) {
-			getch();
+			wait_for_more();
 			passenger_page_header(description);
 		}
 		gotoxy(18, 5 + shown % ROWS_PER_PAGE);
-		printf("%-6d%-6s%-10s %-11s%s", p.seat, p.side, p.name1, p.name2, p.dtn);
+		printf("%-6d%-6s%-10s %-11s%s", p.seat, upper_case(p.side), title_case(p.name1),
+		       title_case(p.name2), title_case(p.dtn));
 		shown++;
 	}
 	fclose(fp);
-	getch();
+	press_any_key();
 }
 
 /* seat map on the right half, logo on the left half */
 static void draw_booking_screen(const char *file)
 {
 	blank_screen();
-	line(CX, 0, CX, SCREEN_BOTTOM);
+	line(CX, 0, CX, STATUS_TOP);
 	draw_logo_small();
 	draw_seat_map(CX + 70, 300, file);
 	draw_legend_box(CX + 40, CY + 155, 20, GREEN, "Available");
@@ -112,17 +121,18 @@ void book_ticket(void)
 {
 	struct trip t;
 	struct passenger p;
-	char file[TRIP_FILENAME_SIZE];
+	char file[TRIP_FILENAME_SIZE], side;
 	FILE *fp;
 
-	trip_prompt(&t);
+	if (!trip_prompt(&t))
+		return;
 	trip_filename(&t, TRIP_PASSENGER, file);
 
 	if (trip_is_past(&t)) {
 		draw_booking_screen(file);
 		outtextxy(40, CY + 60, "Sorry! you can not book");
 		outtextxy(40, CY + 80, "a ticket for a past date.");
-		getch();
+		press_any_key();
 		return;
 	}
 
@@ -132,18 +142,19 @@ void book_ticket(void)
 
 		p.seat = read_number(9, 15, "Seat number : ");
 		read_word(9, 16, "Side [A/B]  : ", p.side, sizeof p.side);
-		strupr(p.side);
+		to_lower(p.side);
+		side = (char)toupper((unsigned char)p.side[0]);
 
-		if (!seat_is_valid(p.side[0], p.seat))
+		if (!seat_is_valid(side, p.seat))
 			text_at(9, 20, "Invalid seat number or side.");
-		else if (seat_is_booked(file, p.seat, p.side[0]))
+		else if (seat_is_booked(file, p.seat, side))
 			text_at(9, 20, "Sorry! seat is already booked.");
 		else {
 			read_name(9, 17, "Name        : ", p.name1, p.name2, sizeof p.name1);
 			read_word(9, 18, "Destination : ", p.dtn, sizeof p.dtn);
-			strupr(p.name1);
-			strupr(p.name2);
-			strupr(p.dtn);
+			to_lower(p.name1);
+			to_lower(p.name2);
+			to_lower(p.dtn);
 
 			fp = fopen(file, "ab");
 			if (fp == NULL)
@@ -156,6 +167,7 @@ void book_ticket(void)
 			}
 		}
 	} while (ask_yes_no(9, 22, "Book another ticket [y/n] ? "));
+	press_any_key();
 }
 
 void cancel_ticket(void)
@@ -165,7 +177,8 @@ void cancel_ticket(void)
 	FILE *fp;
 	int seat;
 
-	trip_prompt(&t);
+	if (!trip_prompt(&t))
+		return;
 	trip_filename(&t, TRIP_PASSENGER, file);
 	layout_main();
 
@@ -182,9 +195,8 @@ void cancel_ticket(void)
 
 	seat = read_number(28, 15, "Seat Number : ");
 	read_word(28, 16, "Side [A/B]  : ", side, sizeof side);
-	strupr(side);
 
-	if (remove_booking(file, seat, side[0]))
+	if (remove_booking(file, seat, (char)toupper((unsigned char)side[0])))
 		message_wait(32, 20, "Ticket cancelled.");
 	else
 		message_wait(22, 20, "Sorry! this seat is not booked yet.");
@@ -193,10 +205,11 @@ void cancel_ticket(void)
 void show_availability(void)
 {
 	struct trip t;
-	char file[TRIP_FILENAME_SIZE], description[40];
+	char file[TRIP_FILENAME_SIZE], description[TRIP_DESCRIPTION_SIZE];
 	int booked;
 
-	trip_prompt(&t);
+	if (!trip_prompt(&t))
+		return;
 	trip_filename(&t, TRIP_PASSENGER, file);
 	trip_describe(&t, description);
 
@@ -211,5 +224,5 @@ void show_availability(void)
 		printf("No ticket has been booked yet.");
 	else
 		printf("%d of %d seats booked.", booked, TOTAL_SEATS);
-	getch();
+	press_any_key();
 }

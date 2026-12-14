@@ -1,6 +1,4 @@
-/*
- * booking.h - passenger bookings for a trip.
- */
+/* Passenger bookings. */
 #ifndef BOOKING_H
 #define BOOKING_H
 

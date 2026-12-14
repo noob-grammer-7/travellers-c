@@ -1,6 +1,4 @@
-/*
- * tickets.h - destinations and their ticket prices.
- */
+/* Destinations and their ticket prices. */
 #ifndef TICKETS_H
 #define TICKETS_H
 

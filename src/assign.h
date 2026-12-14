@@ -1,6 +1,4 @@
-/*
- * assign.h - assigning a driver, a conductor and a vehicle to a trip.
- */
+/* Putting a driver, a conductor and a vehicle on a trip. */
 #ifndef ASSIGN_H
 #define ASSIGN_H
 

@@ -1,6 +1,12 @@
-.vscode
-
 *.exe
 
 # output folder
 /output
+
+# data files the program creates when it runs
+*.dat
+*.tmp
+destinations.txt
+bookings/
+staff_id.txt
+[0-9][0-9][a-l][0-9][0-9]v[0-9][0-9][mdn].txt

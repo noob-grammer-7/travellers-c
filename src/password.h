@@ -1,6 +1,4 @@
-/*
- * password.h - start-up login and password change.
- */
+/* Logging in and changing the password. */
 #ifndef PASSWORD_H
 #define PASSWORD_H
 

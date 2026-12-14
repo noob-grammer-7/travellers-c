@@ -1,9 +1,7 @@
 /*
- * destinations.c - the list of destinations, kept in DESTINATION_FILE.
- *
- * The list starts empty: the admin adds every destination from the main
- * menu. The file is plain text with one destination per line, its
- * two-digit code then its name in lowercase, e.g. "01 pokhara".
+ * The list of destinations. It starts out empty and the admin adds each
+ * one from the main menu. The file is plain text, one destination a line:
+ * the two-digit code, then the name in lowercase, e.g. "01 pokhara".
  */
 #include "destinations.h"
 #include "ui.h"
@@ -24,7 +22,7 @@ static int same_name(const char *a, const char *b)
 	return toupper((unsigned char)*a) == toupper((unsigned char)*b);
 }
 
-/* trims extra spaces and lowercases: "  New  ROAD" -> "new road" */
+/* "  New  ROAD" -> "new road" */
 static void tidy_name(const char *typed, char *out)
 {
 	int len = 0, new_word = 1;
@@ -87,7 +85,7 @@ static int add_record(const char *name)
 	return 1;
 }
 
-/* reads the "code name" lines of DESTINATION_FILE, skipping bad ones */
+/* the file is read once, the first time the list is needed; bad lines are skipped */
 static void load(void)
 {
 	char line[DEST_CODE_SIZE + DEST_NAME_SIZE + 8];
@@ -147,8 +145,8 @@ const struct destination_record *destination_by_name(const char *name)
 }
 
 /*
- * Adds a destination. Returns 1 if added, 0 if it already existed and
- * -1 if the list is full or cannot be saved. *out is set unless -1.
+ * Returns 1 if the destination was added, 0 if it was already there and
+ * -1 if the list is full or couldn't be saved. *out is set unless it's -1.
  */
 int destination_add(const char *name, const struct destination_record **out)
 {
@@ -190,10 +188,10 @@ static int all_digits(const char *s)
 	return 1;
 }
 
-/* shows the numbered list and lets the user pick one; returns 0 if cancelled */
+/* the user can type the number or the name; returns 0 on cancel */
 int destination_choose(const char *title, const struct destination_record **out)
 {
-	char typed[DEST_NAME_SIZE + 10];
+	char typed[DEST_NAME_SIZE];   /* a name, or a number that's shorter */
 	int first, number;
 
 	load();
@@ -212,6 +210,8 @@ int destination_choose(const char *title, const struct destination_record **out)
 		}
 
 		read_text(8, 23, "Destination number or name (0 to cancel) : ", typed, sizeof typed);
+		if (input_cancelled())
+			return 0;
 		if (all_digits(typed)) {
 			number = atoi(typed);
 			if (number == 0)

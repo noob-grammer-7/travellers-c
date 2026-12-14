@@ -1,4 +1,4 @@
-/* Traveller's - bus ticket booking and staff management. */
+/* Traveller's: bus ticket booking and staff management. */
 #include "src/ui.h"
 #include "src/dates.h"
 #include "src/password.h"
@@ -34,12 +34,14 @@ int main(void)
 {
 	int gd = DETECT, gm;
 
+	/* Turbo C needs the BGI folder; the compat layer ignores it */
 	initgraph(&gd, &gm, "C:\\TURBOC3\\BGI");
 
 	read_today();
 	login();
 
 	for (;;) {
+		clear_cancelled();   /* Esc in any form ends up back here */
 		draw_main_menu();
 
 		switch (tolower(getche())) {
@@ -56,7 +58,7 @@ int main(void)
 			closegraph();
 			return 0;
 		default:
-			message_wait(34, 24, "Invalid choice!");
+			message_wait(34, 26, "Invalid choice!");   /* below the dots */
 		}
 	}
 }

@@ -1,6 +1,6 @@
 /*
- * tickets.c - destinations and their ticket prices.
- * Prices are kept in TICKET_FILE, keyed by the destination name (lowercase).
+ * Ticket prices. Each one is a struct ticket in TICKET_FILE, looked up by
+ * the destination's name in lowercase.
  */
 #include "tickets.h"
 #include "destinations.h"
@@ -9,7 +9,7 @@
 #define FIRST_ROW     5
 #define ROWS_PER_PAGE 20
 
-/* returns the ticket price of a destination, or -1 if none is set */
+/* -1 means no price has been set */
 static int find_price(const char *name)
 {
 	struct ticket t;
@@ -25,7 +25,7 @@ static int find_price(const char *name)
 	return price;
 }
 
-/* sets a destination's price, replacing any earlier one */
+/* overwrites the old price if there is one, otherwise adds it at the end */
 static int save_price(const char *name, int price)
 {
 	struct ticket entry, existing;
@@ -87,11 +87,9 @@ void show_destinations(void)
 	press_any_key();
 }
 
-/* asks for a price and saves it */
-static void ask_price(const char *name, int row)
+/* the price is checked by the caller */
+static void store_price(const char *name, int price, int row)
 {
-	int price = read_number(22, row, "Ticket price (Rs.) : ");
-
 	if (price < 0)
 		message_wait(22, row + 2, "Invalid price. Price not saved.");
 	else if (!save_price(name, price))
@@ -100,10 +98,7 @@ static void ask_price(const char *name, int row)
 		message_wait(22, row + 2, "Price saved.");
 }
 
-/*
- * Adds a new destination with its price. If the destination is already
- * listed, shows its price and asks whether to change it.
- */
+/* for a destination that's already listed, this offers to change its price instead */
 void add_destination(void)
 {
 	const struct destination_record *d;
@@ -112,6 +107,8 @@ void add_destination(void)
 
 	layout_main();
 	read_text(22, 14, "Destination name   : ", name, sizeof name);
+	if (input_cancelled())
+		return;
 	if (name[0] == '\0') {
 		message_wait(22, 16, "No name entered.");
 		return;
@@ -128,18 +125,25 @@ void add_destination(void)
 		else
 			printf("Current price      : not set");
 
-		if (ask_yes_no(22, 19, "Do you want to update the price [y/n] ? "))
-			ask_price(d->name, 21);
-		else
+		if (!ask_yes_no(22, 19, "Do you want to update the price [y/n] ? ")) {
 			press_any_key();
+			return;
+		}
+		price = read_number(22, 21, "Ticket price (Rs.) : ");
+		if (!input_cancelled())
+			store_price(d->name, price, 21);
 		return;
 	}
 
+	/* the destination is only saved once the price is in, so Esc leaves nothing behind */
+	price = read_number(22, 16, "Ticket price (Rs.) : ");
+	if (input_cancelled())
+		return;
 	if (destination_add(name, &d) < 0) {
-		message_wait(22, 16, "Cannot add more destinations.");
+		message_wait(22, 18, "Cannot add more destinations.");
 		return;
 	}
-	gotoxy(22, 16);
+	gotoxy(22, 18);
 	printf("New destination added: %s", title_case(d->name));
-	ask_price(d->name, 18);
+	store_price(d->name, price, 18);
 }

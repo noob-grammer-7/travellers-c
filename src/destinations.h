@@ -1,6 +1,4 @@
-/*
- * destinations.h - the list of destinations, kept in DESTINATION_FILE.
- */
+/* The list of destinations, saved in DESTINATION_FILE. */
 #ifndef DESTINATIONS_H
 #define DESTINATIONS_H
 

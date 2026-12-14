@@ -1,6 +1,4 @@
-/*
- * seatmap.h - drawing the bus seat map.
- */
+/* The bus seat map. */
 #ifndef SEATMAP_H
 #define SEATMAP_H
 

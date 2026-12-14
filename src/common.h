@@ -1,13 +1,11 @@
-/*
- * common.h - constants and record layouts shared by every module.
- */
+/* Constants and record layouts that every part of the program uses. */
 #ifndef TRAVELLERS_COMMON_H
 #define TRAVELLERS_COMMON_H
 
 /*
- * Screen frame used by all layouts (640x480). The layouts are drawn
- * around (CX, CY); the strip below STATUS_TOP is the status bar, where
- * "Press any key to continue." and similar prompts appear.
+ * The screen is 640x480 and the layouts are drawn around (CX, CY). The
+ * strip below STATUS_TOP is the status bar, where prompts such as
+ * "Press any key to continue." show up.
  */
 #define SCREEN_RIGHT  639
 #define SCREEN_BOTTOM 479
@@ -17,16 +15,17 @@
 #define STATUS_ROW    29   /* text row inside the status bar */
 
 /*
- * Data files, stored in the program's working folder.
- * Binary record files end in .dat (or .tmp while being rewritten),
- * plain text files end in .txt.
+ * Data files go in whatever folder the program runs from. Binary records
+ * end in .dat (.tmp while one is being rewritten), plain text in .txt.
  */
 #define STAFF_FILE       "staff.dat"
+#define STAFF_ID_FILE    "staff_id.txt"
 #define STAFF_TEMP_FILE  "staff.tmp"
 #define TICKET_FILE      "prices.dat"
 #define CANCEL_TEMP_FILE "cancel.tmp"
 #define PASSWORD_FILE    "password.dat"
 #define DESTINATION_FILE "destinations.txt"
+#define BOOKINGS_FOLDER  "bookings"   /* each trip's bookings file goes in here */
 
 /* bus layout: side A has seats 1-19, side B has seats 1-21 */
 #define SIDE_A_SEATS 19
@@ -34,20 +33,24 @@
 #define TOTAL_SEATS  (SIDE_A_SEATS + SIDE_B_SEATS)
 
 /*
- * These records are saved to disk with fwrite(), so changing a field
- * would make existing data files unreadable.
+ * These structs are written to disk as they are with fwrite(), so changing
+ * a field would make the old data files unreadable.
  */
 struct passenger {
 	int seat;
-	char name1[20], name2[20], dtn[40], side[2];
+	char name1[20], name2[20], dtn[40], side[2];   /* dtn is the trip's destination */
 };
 
+/*
+ * birth_year (AD) sits where an age used to be. Both are ints, so staff
+ * files saved by older versions still load; see staff_age().
+ */
 struct staff {
-	int age, id;
+	int birth_year, id;
 	char fname[20], lname[20], bloodgroup[4], address[40], phno[15], profession[10];
 };
 
-/* the login password, stored scrambled (see password.c) */
+/* the login password, saved scrambled (see password.c) */
 #define CREDENTIAL_SIZE 40
 
 struct credential {
@@ -59,7 +62,7 @@ struct ticket {
 	int price;
 };
 
-/* code: two digits, 01-99, given in the order destinations are added */
+/* codes run 01-99 in the order the destinations were added */
 #define DEST_CODE_SIZE 3
 #define DEST_NAME_SIZE 20
 

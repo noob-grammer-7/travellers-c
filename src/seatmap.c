@@ -1,7 +1,5 @@
 /*
- * seatmap.c - drawing the bus seat map.
- *
- * The map is six seat columns wide:
+ * The seat map is six seats wide:
  *
  *   col:  0   1   2   3   4   5
  *                         B1  B2     side B is one row longer
@@ -13,7 +11,7 @@
 #include "seatmap.h"
 #include "ui.h"
 
-/* gets the top-left corner of a seat; returns 0 if the seat does not exist */
+/* finds a seat's top-left corner; returns 0 if there's no such seat */
 static int seat_position(char side, int seat, int left, int rear_top, int *x, int *y)
 {
 	int col, rows_above_rear;
@@ -53,7 +51,7 @@ static int seat_count(char side)
 	return side == 'A' ? SIDE_A_SEATS : SIDE_B_SEATS;
 }
 
-/* colour is used to fill the seat; < 0 draws only its outline */
+/* a negative colour draws just the outline */
 static void draw_seat(char side, int seat, int left, int rear_top, int colour)
 {
 	int x, y;
@@ -81,10 +79,7 @@ static void label_seat(char side, int seat, int left, int rear_top)
 	outtextxy(x + (seat < 10 ? 11 : 7), y + 11, number);
 }
 
-/*
- * Draws the seat map with its rear row at rear_top: booked seats red,
- * free seats green. Returns the number of booked seats.
- */
+/* booked seats are red and free ones green; returns how many are booked */
 int draw_seat_map(int left, int rear_top, const char *booking_file)
 {
 	static const char sides[2] = { 'A', 'B' };
@@ -114,14 +109,15 @@ int draw_seat_map(int left, int rear_top, const char *booking_file)
 		fclose(fp);
 	}
 
-	/* numbers go on last so the fills do not stop at them */
+	/* numbers go on last, otherwise the flood fills would stop at them */
 	for (s = 0; s < 2; s++)
 		for (seat = 1; seat <= seat_count(sides[s]); seat++)
 			label_seat(sides[s], seat, left, rear_top);
 
 	setcolor(WHITE);
-	outtextxy(left + 5, rear_top - 9 * SEAT_SIZE + 20, "Side A");
-	outtextxy(left + 4 * SEAT_SIZE + 5, rear_top - 10 * SEAT_SIZE + 20, "Side B");
+	/* just above the top seat of each side */
+	outtextxy(left + 5, rear_top - 8 * SEAT_SIZE - 18, "Side A");
+	outtextxy(left + 4 * SEAT_SIZE + 5, rear_top - 9 * SEAT_SIZE - 18, "Side B");
 	return booked;
 }
 

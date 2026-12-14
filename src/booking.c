@@ -1,14 +1,23 @@
 /*
- * booking.c - booking, cancelling and listing passenger tickets.
- * Each trip's bookings are kept in its TRIP_PASSENGER file, with every
- * string in lowercase (the side is saved as "a" or "b").
+ * Booking, cancelling and listing tickets. A trip's bookings go in its
+ * TRIP_PASSENGER file, one struct passenger each, strings in lowercase
+ * (so the side is saved as "a" or "b").
  */
 #include "booking.h"
+#include "destinations.h"
 #include "seatmap.h"
 #include "trip.h"
 #include "ui.h"
 
 #define ROWS_PER_PAGE 22
+
+/*
+ * The booking form sits on the left half of the screen, with typing
+ * starting at column FORM_COL + 14. A name longer than NAME_WIDTH would
+ * run over the divider into the seat map.
+ */
+#define FORM_COL   4
+#define NAME_WIDTH 21
 
 /* side is 'A' or 'B'; compares it with a saved "a"/"b" */
 static int same_side(const struct passenger *p, char side)
@@ -30,12 +39,16 @@ static int seat_is_booked(const char *file, int seat, char side)
 	return booked;
 }
 
-/* removes the booking of one seat; returns 1 if it was booked */
+/*
+ * Copies every other booking into a temporary file that then replaces the
+ * trip's file. Returns 1 if the seat was booked. When the last ticket goes,
+ * the file goes too, so the trip reads as having no bookings.
+ */
 static int remove_booking(const char *file, int seat, char side)
 {
 	FILE *in, *out;
 	struct passenger p;
-	int found = 0;
+	int found = 0, kept = 0;
 
 	in = fopen(file, "rb");
 	if (in == NULL)
@@ -49,15 +62,20 @@ static int remove_booking(const char *file, int seat, char side)
 	while (fread(&p, sizeof p, 1, in) == 1) {
 		if (!found && p.seat == seat && same_side(&p, side))
 			found = 1;
-		else
+		else {
 			fwrite(&p, sizeof p, 1, out);
+			kept++;
+		}
 	}
 	fclose(in);
 	fclose(out);
 
 	if (found) {
 		remove(file);
-		rename(CANCEL_TEMP_FILE, file);
+		if (kept > 0)
+			rename(CANCEL_TEMP_FILE, file);
+		else
+			remove(CANCEL_TEMP_FILE);
 	} else
 		remove(CANCEL_TEMP_FILE);
 	return found;
@@ -68,7 +86,7 @@ static void passenger_page_header(const char *description)
 	blank_screen();
 	text_at(18, 2, description);
 	gotoxy(18, 3);
-	printf("%-6s%-6s%-22s%s", "Seat", "Side", "Name", "Destination");
+	printf("%-6s%-6s%s", "Seat", "Side", "Name");
 }
 
 void view_passengers(void)
@@ -76,6 +94,7 @@ void view_passengers(void)
 	struct trip t;
 	struct passenger p;
 	char file[TRIP_FILENAME_SIZE], description[TRIP_DESCRIPTION_SIZE];
+	char name[sizeof p.name1 + sizeof p.name2];
 	FILE *fp;
 	int shown = 0;
 
@@ -97,16 +116,17 @@ void view_passengers(void)
 			wait_for_more();
 			passenger_page_header(description);
 		}
+		sprintf(name, "%s %s", p.name1, p.name2);
+		squeeze_spaces(name);
 		gotoxy(18, 5 + shown % ROWS_PER_PAGE);
-		printf("%-6d%-6s%-10s %-11s%s", p.seat, upper_case(p.side), title_case(p.name1),
-		       title_case(p.name2), title_case(p.dtn));
+		printf("%-6d%-6s%s", p.seat, upper_case(p.side), title_case(name));
 		shown++;
 	}
 	fclose(fp);
 	press_any_key();
 }
 
-/* seat map on the right half, logo on the left half */
+/* logo on the left half, seat map on the right */
 static void draw_booking_screen(const char *file)
 {
 	blank_screen();
@@ -121,6 +141,7 @@ void book_ticket(void)
 {
 	struct trip t;
 	struct passenger p;
+	const struct destination_record *d;
 	char file[TRIP_FILENAME_SIZE], side;
 	FILE *fp;
 
@@ -140,33 +161,38 @@ void book_ticket(void)
 		draw_booking_screen(file);
 		memset(&p, 0, sizeof p);
 
-		p.seat = read_number(9, 15, "Seat number : ");
-		read_word(9, 16, "Side [A/B]  : ", p.side, sizeof p.side);
+		p.seat = read_number(FORM_COL, 15, "Seat number : ");
+		read_word(FORM_COL, 16, "Side [A/B]  : ", p.side, sizeof p.side);
+		if (input_cancelled())
+			return;
 		to_lower(p.side);
 		side = (char)toupper((unsigned char)p.side[0]);
 
 		if (!seat_is_valid(side, p.seat))
-			text_at(9, 20, "Invalid seat number or side.");
+			text_at(FORM_COL, 20, "Invalid seat number or side.");
 		else if (seat_is_booked(file, p.seat, side))
-			text_at(9, 20, "Sorry! seat is already booked.");
+			text_at(FORM_COL, 20, "Sorry! seat is already booked.");
 		else {
-			read_name(9, 17, "Name        : ", p.name1, p.name2, sizeof p.name1);
-			read_word(9, 18, "Destination : ", p.dtn, sizeof p.dtn);
+			read_name(FORM_COL, 17, "Name        : ", p.name1, p.name2, sizeof p.name1, NAME_WIDTH);
+			if (input_cancelled())
+				return;
 			to_lower(p.name1);
 			to_lower(p.name2);
-			to_lower(p.dtn);
+			/* the passenger goes where the trip goes, so dtn is just a copy of it */
+			if ((d = destination_by_code(t.dest)) != NULL)
+				strcpy(p.dtn, d->name);
 
 			fp = fopen(file, "ab");
 			if (fp == NULL)
-				text_at(9, 20, "Unable to save the ticket.");
+				text_at(FORM_COL, 20, "Unable to save the ticket.");
 			else {
 				fwrite(&p, sizeof p, 1, fp);
 				fclose(fp);
-				draw_booking_screen(file);   /* show the seat as reserved */
-				text_at(9, 20, "Ticket booked :)");
+				draw_booking_screen(file);   /* redraw so the new seat turns red */
+				text_at(FORM_COL, 20, "Ticket booked :)");
 			}
 		}
-	} while (ask_yes_no(9, 22, "Book another ticket [y/n] ? "));
+	} while (ask_yes_no(FORM_COL, 22, "Book another ticket [y/n] ? "));
 	press_any_key();
 }
 
@@ -195,6 +221,8 @@ void cancel_ticket(void)
 
 	seat = read_number(28, 15, "Seat Number : ");
 	read_word(28, 16, "Side [A/B]  : ", side, sizeof side);
+	if (input_cancelled())
+		return;
 
 	if (remove_booking(file, seat, (char)toupper((unsigned char)side[0])))
 		message_wait(32, 20, "Ticket cancelled.");

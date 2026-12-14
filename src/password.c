@@ -1,17 +1,15 @@
 /*
- * password.c - first-run password setup, login (with the loading
- * animation) and password change.
+ * Login, the first-run password setup and changing the password.
  *
- * The password is saved in PASSWORD_FILE as one binary struct credential
- * record (fwrite/fread). Each byte is XOR-ed with CREDENTIAL_KEY so the
- * password can't be read by opening the file in a text editor; this hides
- * it, but it is not real encryption.
+ * The password lives in PASSWORD_FILE as a single binary struct credential
+ * written with fwrite(). Every byte is XOR-ed with CREDENTIAL_KEY first, so
+ * opening the file in Notepad shows only junk. That keeps out a curious
+ * eye, but it isn't real encryption.
  */
 #include "password.h"
 #include "ui.h"
 
-/* the login and loading screens have no status bar, so they are
-   centred on the whole screen */
+/* the login and loading screens have no status bar, so they use the whole height */
 #define MID_Y          (SCREEN_BOTTOM / 2)
 
 #define MAX_ATTEMPTS   3
@@ -27,7 +25,18 @@
 #define BAR_TOP       (MID_Y + 117)
 #define BAR_BOTTOM    (MID_Y + 129)
 
-/* XOR is its own inverse, so this both hides and reveals the password */
+/*
+ * The boxes on the password forms. Typing starts at BOX_COL, and the box
+ * is wide enough for the longest password, PASSWORD_SIZE - 1 characters.
+ */
+#define BOX_COL   38
+#define BOX_LEFT  ((BOX_COL - 1) * 8 - 8)
+#define BOX_RIGHT ((BOX_COL - 1) * 8 + PASSWORD_SIZE * 8 + 8)
+
+/* a box around text row `row` */
+#define password_box(row) rectangle(BOX_LEFT, ((row) - 1) * 16 - 2, BOX_RIGHT, (row) * 16)
+
+/* XOR-ing twice gives back the original, so this both hides and reveals */
 static void scramble(struct credential *c)
 {
 	int k;
@@ -203,7 +212,7 @@ static void draw_login_screen(void)
 	rectangle(0, MID_Y + 113, SCREEN_RIGHT, MID_Y + 133);
 	setfillstyle(SOLID_FILL, BLACK);
 	floodfill(CX, MID_Y + 115, WHITE);
-	outtextxy(CX - 57, MID_Y + 97, "Enter password");
+	outtextxy(CX - 57, MID_Y + 92, "Enter password");
 }
 
 static void full_screen_colour(int colour)
@@ -232,27 +241,17 @@ static void lockout(void)
 		full_screen_colour(flash % 2 ? RED : BLUE);
 		outtextxy(CX - 150, MID_Y, "You entered wrong password for three times");
 		for (step = 0; step <= 250; step += 50)
-			beep(1042 + step, 250);
+			beep((unsigned)(1042 + step), 250);
 	}
 }
 
-/* a failed attempt inside a password form; the form is shown again */
 static void retry_message(const char *text)
 {
 	text_at(20, 21, text);
 	wait_status("Press any key to try again.");
 }
 
-/* the change-password form's failures; the last one ends the task */
-static void attempt_failed(const char *text, int attempt)
-{
-	if (attempt < MAX_ATTEMPTS)
-		retry_message(text);
-	else
-		message_wait(20, 21, text);
-}
-
-/* first run: asks the user to choose a password before anything else */
+/* the very first run has no password yet, so the user picks one */
 static void set_first_password(void)
 {
 	char new_pw[PASSWORD_SIZE], confirm[PASSWORD_SIZE];
@@ -260,13 +259,13 @@ static void set_first_password(void)
 	for (;;) {
 		layout_main();
 		text_at(20, 13, "Welcome! Please set a password to continue.");
-		rectangle(CX, CY + 55, CX + 150, CY + 73);
-		rectangle(CX, CY + 86, CX + 150, CY + 104);
+		password_box(17);
+		password_box(19);
 		text_at(20, 17, "New password");
 		text_at(20, 19, "Confirm password");
 
-		read_word(43, 17, "", new_pw, sizeof new_pw);
-		read_word(43, 19, "", confirm, sizeof confirm);
+		read_password(BOX_COL, 17, new_pw, sizeof new_pw, 0);
+		read_password(BOX_COL, 19, confirm, sizeof confirm, 0);
 
 		if (new_pw[0] == '\0')
 			retry_message("The password can not be empty :(");
@@ -288,10 +287,7 @@ static void success_tune(void)
 	beep(460, 500);
 }
 
-/*
- * Asks for the password (or for a new one on the first run), then shows
- * the loading animation. Exits the program after MAX_ATTEMPTS wrong tries.
- */
+/* three wrong tries and the program locks up and quits */
 void login(void)
 {
 	char saved[PASSWORD_SIZE], typed[PASSWORD_SIZE];
@@ -305,7 +301,7 @@ void login(void)
 
 	for (attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 		draw_login_screen();
-		read_word(38, 23, "", typed, sizeof typed);   /* inside the password bar */
+		read_password(38, 23, typed, sizeof typed, 0);   /* inside the password bar */
 
 		if (strcmp(typed, saved) == 0) {
 			success_tune();
@@ -325,38 +321,44 @@ void login(void)
 	exit(1);
 }
 
+/* one try only: if anything is wrong the user is sent back to the main menu */
 void change_password(void)
 {
 	char saved[PASSWORD_SIZE], old_pw[PASSWORD_SIZE], new_pw[PASSWORD_SIZE], confirm[PASSWORD_SIZE];
-	int attempt;
+	const char *problem = NULL;
 
 	load_password(saved);
 
-	for (attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-		layout_main();
-		rectangle(CX, CY + 22, CX + 150, CY + 40);
-		rectangle(CX, CY + 55, CX + 150, CY + 73);
-		rectangle(CX, CY + 86, CX + 150, CY + 104);
-		text_at(20, 15, "Old password");
-		text_at(20, 17, "New password");
-		text_at(20, 19, "Confirm password");
+	layout_main();
+	password_box(15);
+	password_box(17);
+	password_box(19);
+	text_at(20, 15, "Old password");
+	text_at(20, 17, "New password");
+	text_at(20, 19, "Confirm password");
 
-		read_word(43, 15, "", old_pw, sizeof old_pw);
-		read_word(43, 17, "", new_pw, sizeof new_pw);
-		read_word(43, 19, "", confirm, sizeof confirm);
+	read_password(BOX_COL, 15, old_pw, sizeof old_pw, 1);
+	read_password(BOX_COL, 17, new_pw, sizeof new_pw, 1);
+	read_password(BOX_COL, 19, confirm, sizeof confirm, 1);
+	if (input_cancelled())
+		return;
 
-		if (strcmp(saved, old_pw) != 0)
-			attempt_failed("You entered old password wrong :(", attempt);
-		else if (strcmp(new_pw, confirm) != 0)
-			attempt_failed("Password confirmation failed :(", attempt);
-		else if (strcmp(saved, new_pw) == 0)
-			attempt_failed("New password and old password are same :(", attempt);
-		else if (!save_password(new_pw)) {
-			message_wait(20, 21, "Unable to save the new password :(");
-			return;
-		} else {
-			message_wait(20, 21, "New password saved :)");
-			return;
-		}
+	if (strcmp(saved, old_pw) != 0)
+		problem = "You entered the old password wrong :(";
+	else if (new_pw[0] == '\0')
+		problem = "The new password can not be empty :(";
+	else if (strcmp(new_pw, confirm) != 0)
+		problem = "Password confirmation failed :(";
+	else if (strcmp(saved, new_pw) == 0)
+		problem = "New password and old password are same :(";
+	else if (!save_password(new_pw))
+		problem = "Unable to save the new password :(";
+
+	if (problem == NULL) {
+		message_wait(20, 21, "New password saved :)");
+		return;
 	}
+	text_at(20, 21, problem);
+	text_at(20, 22, "Password not changed.");
+	wait_status("Press any key to go back to the main menu.");
 }
